@@ -358,7 +358,7 @@ const fail=t=>{let d=document.getElementById('err');if(!d){d=document.createElem
 addEventListener('error',e=>fail('Ошибка: '+e.message+' (строка '+e.lineno+')'));
 R.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();quality=.5;resize();fail('Видеокарта отключила 3D. Закройте другие вкладки и обновите страницу.')});
 R.domElement.addEventListener('webglcontextrestored',()=>{const d=document.getElementById('err');if(d)d.remove()});
-let auto=false,ships,shots=[],time,keys={},over=null,shake=0,note='',noteT=0;
+let auto=false,ships,shots=[],time,keys={},touchDrive={x:0,y:0,fire:false},over=null,shake=0,note='',noteT=0;
 const names=['Вы','Гром','Заноза','Клык','Танк'],colors=['#2f63d6','#c4182c','#238a37','#6a2fb0','#e07a0c'];
 const models=colors.map((c,k)=>makeCar(c,k));
 function weld(root){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),sets={},old=[];
@@ -476,12 +476,14 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function sfx(name,p){if(!ac||ac.state!='running'||muted)return;let v=1,pan=0;
 if(p&&ships){const me=ships[0].p,d=p.distanceTo(me);if(d>70)return;v=1/(1+(d/18)**2);pan=T.MathUtils.clamp((p.x-me.x-p.z+me.z)/40,-.8,.8)}
 const t=ac.currentTime,key=v>.9?name:name+'f';if(t-(last[key]||0)<.07)return;last[key]=t;
-const[buf,rate,gain,echo]=SFX[name],src=node('createBufferSource',{buffer:bank[buf]}),g=node('createGain',{gain:gain*v*(musicStarted?.8:1)}),f=node('createBiquadFilter',{type:'lowpass',frequency:900+9000*v},g);
+const[buf,rate,gain,echo]=SFX[name],boost=(name=='count'||name=='go')?2.4:1;
+src=node('createBufferSource',{buffer:bank[buf]});
+const g=node('createGain',{gain:gain*v*boost*(musicStarted?.8:1)}),f=node('createBiquadFilter',{type:'lowpass',frequency:900+9000*v},g);
 src.playbackRate.value=rate*(buf=='beep'||buf=='pickup'?1:.92+Math.random()*.16);src.connect(f);
 let end=out;if(ac.createStereoPanner){end=node('createStereoPanner',{pan},out)}g.connect(end);if(echo)g.connect(node('createGain',{gain:echo*(musicStarted?.5:1)},wet));src.start()}
 function engine(me){const n=Math.ceil(-time);if(time<0){if(n!=tick&&n>0&&n<=3){tick=n;sfx('count')}}else if(tick!=0){tick=0;if(time<1)sfx('go');
  if(!musicStarted){musicStarted=true;playMusic();if(!reducedMotion.matches)startPunch=1}}
-if(!eng)return;const t=ac.currentTime,sp=Math.min(1,Math.abs(me.v)/28),gas=keys.ArrowUp||keys.KeyW,on=!me.dead;
+if(!eng)return;const t=ac.currentTime,sp=Math.min(1,Math.abs(me.v)/28),gas=keys.ArrowUp||keys.KeyW||touchDrive.y>0.1,on=!me.dead;
 const gear=Math.min(3,sp*4|0),rev=sp*4-gear;
 eng.m.s.playbackRate.setTargetAtTime(.75+gear*.18+rev*.75+(gas?.08:0),t,.05);eng.m.f.frequency.setTargetAtTime(500+rev*900+(gas?900:0),t,.08);
 eng.m.g.gain.setTargetAtTime(on?(over?.08:.17+(gas?.13:0)):0,t,.1);
@@ -532,8 +534,10 @@ for(const c of crates){let bd=1e9;pts.forEach((p,j)=>{const d=p.distanceTo(c.p);
 
 function drive(s,dt){
 let gas=0,turn=0;
-if(!s.dead){if(s.k==0&&!auto){gas=(keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?.6:0);
-turn=(keys.ArrowLeft||keys.KeyA?1:0)-(keys.ArrowRight||keys.KeyD?1:0);if(keys.Space&&!over)fire(s)}
+if(!s.dead){if(s.k==0&&!auto){
+gas=Math.max((keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?.6:0),touchDrive.y);
+turn=T.MathUtils.clamp((keys.ArrowLeft||keys.KeyA?1:0)-(keys.ArrowRight||keys.KeyD?1:0)+touchDrive.x,-1,1);
+if((keys.Space||touchDrive.fire)&&!over)fire(s)}
 else[gas,turn]=think(s,dt)}
 s.cool-=dt;s.stun-=dt;s.bump-=dt;s.safe-=dt;
 if(s.stun>0){gas=0;s.a+=9*dt}else s.a+=turn*2.6*dt;
@@ -627,27 +631,48 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
  if(!touch)return;
  const state={x:0,y:0,fx:0,fy:0,fire:false};
  const sync=()=>{
-  keys.ArrowLeft=state.x<-0.25;keys.ArrowRight=state.x>0.25;keys.ArrowUp=state.y<-0.35;
-  keys.Space=state.fire||Math.hypot(state.fx,state.fy)>0.25;
+  touchDrive.x=Math.abs(state.x)<0.12?0:T.MathUtils.clamp((Math.abs(state.x)-0.12)/0.7,0,1)*Math.sign(state.x);
+  touchDrive.y=Math.max(0,Math.min(1,(-state.y-0.12)/0.7));
+  touchDrive.fire=state.fire||Math.hypot(state.fx,state.fy)>0.25;
  };
- const clear=()=>{
-  for(const el of touch.querySelectorAll('.stick')){el.classList.remove('active');el.querySelector('.knob').style.transform=''}
-  state.x=state.y=state.fx=state.fy=0;state.fire=false;sync();
+ const ends=[];
+ // Центёр берётся из актуального rect на каждом движении: в Safari при повороте
+ // layout-вьюпорт и clientX/clientY могут расходиться, и старый центр «залипал».
+ const bindStick=(el,on)=>{
+  const knob=el.querySelector('.knob');let id=null;
+  const point=(x,y)=>{
+   const b=el.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2,r=b.width*.34;
+   const dx=Math.max(-r,Math.min(r,x-cx)),dy=Math.max(-r,Math.min(r,y-cy));
+   knob.style.transform=`translate(${dx}px,${dy}px)`;
+   on(dx/r,dy/r,true);
+  };
+  const end=()=>{if(id===null)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0,false)};
+  ends.push(end);
+  if(window.TouchEvent){
+   el.addEventListener('touchstart',e=>{e.preventDefault();if(id!==null)return;
+    const t=e.changedTouches[0];id=t.identifier;el.classList.add('active');point(t.clientX,t.clientY)},{passive:false});
+   addEventListener('touchmove',e=>{if(id===null)return;
+    for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();point(t.clientX,t.clientY);break}},{passive:false});
+   addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();end();break}},{passive:false});
+   addEventListener('touchcancel',e=>{for(const t of e.changedTouches)if(t.identifier===id){end();break}});
+  }else{
+   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
+    try{el.setPointerCapture(id)}catch{}
+    el.classList.add('active');point(e.clientX,e.clientY)});
+   addEventListener('pointermove',e=>{if(e.pointerId===id)point(e.clientX,e.clientY)});
+   addEventListener('pointerup',e=>{if(e.pointerId===id)end()});
+   addEventListener('pointercancel',e=>{if(e.pointerId===id)end()});
+   addEventListener('lostpointercapture',e=>{if(e.pointerId===id)end()});
+  }
  };
- const stick=(el,on)=>{
-  const knob=el.querySelector('.knob');let id=null,cx=0,cy=0,r=40;
-  const move=e=>{if(e.pointerId!==id)return;const dx=Math.max(-r,Math.min(r,e.clientX-cx)),dy=Math.max(-r,Math.min(r,e.clientY-cy));knob.style.transform=`translate(${dx}px,${dy}px)`;on(dx/r,dy/r,id!==null)};
-  const end=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0,false)};
-  el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
-   try{el.setPointerCapture(id)}catch{}
-   const b=el.getBoundingClientRect();cx=b.left+b.width/2;cy=b.top+b.height/2;r=b.width*.34;
-   el.classList.add('active');move(e)});
-  el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('lostpointercapture',end);
- };
- stick(document.getElementById('stick-drive'),(x,y)=>{state.x=x;state.y=y;sync()});
- stick(document.getElementById('stick-fire'),(x,y,pressed)=>{state.fx=x;state.fy=y;state.fire=pressed;sync()});
+ bindStick(document.getElementById('stick-drive'),(x,y)=>{state.x=x;state.y=y;sync()});
+ bindStick(document.getElementById('stick-fire'),(x,y,pressed)=>{state.fx=x;state.fy=y;state.fire=pressed;sync()});
+ const clear=()=>{for(const end of ends)end();state.x=state.y=state.fx=state.fy=0;state.fire=false;sync()};
  document.getElementById('restart').onclick=()=>reset();
  touch.addEventListener('contextmenu',e=>e.preventDefault());
+ document.addEventListener('gesturestart',e=>e.preventDefault());
+ addEventListener('blur',clear);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  const coarse=matchMedia('(pointer:coarse)');
  let mode='';
  const syncOrientation=()=>{
@@ -659,7 +684,7 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
   resize(); // камера пересчитывает aspect при каждом повороте
  };
  addEventListener('resize',syncOrientation,{passive:true});
- addEventListener('orientationchange',()=>{syncOrientation();setTimeout(syncOrientation,250);setTimeout(syncOrientation,600)});
+ addEventListener('orientationchange',()=>{clear();syncOrientation();setTimeout(syncOrientation,250);setTimeout(syncOrientation,600)});
  coarse.addEventListener?.('change',syncOrientation);
  syncOrientation();
  const lock=()=>{try{screen.orientation?.lock?.('landscape')?.catch?.(()=>{})}catch{}};
