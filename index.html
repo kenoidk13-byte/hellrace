@@ -625,51 +625,69 @@ const place=[...ships].sort((a,b)=>b.prog-a.prog).indexOf(me)+1;
 hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/${LAPS}\nМесто ${place}/${ships.length}\n${WEAPON[me.weapon]} ${me.weapon=='gun'?me.ammo:me.extra}`+(showFps?`\nКадров/с ${fps}`:'');
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
-// Мобильный ландшафтный геймпад: левый стик — езда, правый — огонь
+// Мобильный геймпад: левая половина экрана = езда, правая = огонь.
+// Никаких getBoundingClientRect / setPointerCapture / elementFromPoint:
+// в Safari ландшафта они дают сдвиг координат, из-за чего газ не срабатывал.
 (()=>{
  const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
- const state={x:0,y:0,fx:0,fy:0,fire:false};
- const sync=()=>{
-  touchDrive.x=Math.abs(state.x)<0.1?0:T.MathUtils.clamp((Math.abs(state.x)-0.1)/0.65,0,1)*Math.sign(state.x);
-  touchDrive.y=Math.max(0,Math.min(1,(-state.y-0.08)/0.6));
-  touchDrive.fire=state.fire||Math.hypot(state.fx,state.fy)>0.25;
- };
- const ends=[];
- // В Safari ландшафта clientX/clientY и getBoundingClientRect() могут быть в
- // разных системах координат (панель браузера / safe-area). Поэтому стик считает
- // смещение ОТ ТОЧКИ КАСАНИЯ, а не от центра элемента — это работает везде.
- const bindStick=(el,on)=>{
-  const knob=el.querySelector('.knob');let id=null,sx=0,sy=0,r=40;
-  const point=(x,y)=>{
-   const dx=Math.max(-r,Math.min(r,x-sx)),dy=Math.max(-r,Math.min(r,y-sy));
-   knob.style.transform=`translate(${dx}px,${dy}px)`;
-   on(dx/r,dy/r,true);
-  };
-  const begin=(x,y)=>{sx=x;sy=y;r=Math.max(36,(el.getBoundingClientRect().width||110)*.34);
-   knob.style.transform='translate(0px,0px)';el.classList.add('active');on(0,0,true)};
-  const end=()=>{if(id===null)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0,false)};
-  ends.push(end);
-  if(window.TouchEvent){
-   el.addEventListener('touchstart',e=>{e.preventDefault();if(id!==null)return;
-    const t=e.changedTouches[0];id=t.identifier;begin(t.clientX,t.clientY)},{passive:false});
-   addEventListener('touchmove',e=>{if(id===null)return;
-    for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();point(t.clientX,t.clientY);break}},{passive:false});
-   addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();end();break}},{passive:false});
-   addEventListener('touchcancel',e=>{for(const t of e.changedTouches)if(t.identifier===id){end();break}});
-  }else{
-   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
-    try{el.setPointerCapture(id)}catch{}
-    begin(e.clientX,e.clientY)});
-   addEventListener('pointermove',e=>{if(e.pointerId===id)point(e.clientX,e.clientY)});
-   addEventListener('pointerup',e=>{if(e.pointerId===id)end()});
-   addEventListener('pointercancel',e=>{if(e.pointerId===id)end()});
-   addEventListener('lostpointercapture',e=>{if(e.pointerId===id)end()});
+ const driveEl=document.getElementById('stick-drive'),fireEl=document.getElementById('stick-fire');
+ const driveKnob=driveEl.querySelector('.knob'),fireKnob=fireEl.querySelector('.knob');
+ const clamp=T.MathUtils.clamp;
+ const active=new Map(); // identifier -> {side,sx,sy,dx,dy}
+ const radius=()=>Math.max(40,Math.min(innerWidth,innerHeight)*0.16);
+ const recalc=()=>{
+  const r=radius();let dx=0,dy=0,driving=false,firing=false;
+  for(const a of active.values()){
+   if(a.side==='drive'){driving=true;dx+=a.dx;dy+=a.dy}
+   else firing=true;
   }
+  const sx=clamp(dx/r,-1,1),sy=clamp(dy/r,-1,1);
+  touchDrive.x=Math.abs(sx)<0.1?0:sx;
+  // При зажатой левой половине машина ВСЕГДА едет (газ от 0.75 до 1),
+  // вверх = полный газ, вниз = притормаживание. Крутиться на месте не может.
+  touchDrive.y=driving?clamp(0.75-sy*0.4,0.35,1):0;
+  touchDrive.fire=firing;
+  driveKnob.style.transform=`translate(${clamp(dx,-r,r)}px,${clamp(dy,-r,r)}px)`;
+  fireKnob.style.transform=firing?`translate(${clamp(dx,-r,r)}px,${clamp(dy,-r,r)}px)`:'';
+  driveEl.classList.toggle('active',driving);
+  fireEl.classList.toggle('active',firing);
  };
- bindStick(document.getElementById('stick-drive'),(x,y)=>{state.x=x;state.y=y;sync()});
- bindStick(document.getElementById('stick-fire'),(x,y,pressed)=>{state.fx=x;state.fy=y;state.fire=pressed;sync()});
- const clear=()=>{for(const end of ends)end();state.x=state.y=state.fx=state.fy=0;state.fire=false;sync()};
+ const clear=()=>{active.clear();recalc()};
+ if(window.TouchEvent){
+  document.addEventListener('touchstart',e=>{
+   if(e.target?.closest?.('#sound,#restart'))return;
+   for(const t of e.changedTouches){
+    if(!active.has(t.identifier))
+     active.set(t.identifier,{side:t.clientX<innerWidth/2?'drive':'fire',sx:t.clientX,sy:t.clientY,dx:0,dy:0});
+   }
+   e.preventDefault();recalc();
+  },{capture:true,passive:false});
+  document.addEventListener('touchmove',e=>{
+   const r=radius();
+   for(const t of e.changedTouches){
+    const a=active.get(t.identifier);if(!a)continue;
+    a.dx=clamp(t.clientX-a.sx,-r,r);a.dy=clamp(t.clientY-a.sy,-r,r);
+   }
+   if(active.size)e.preventDefault();
+   recalc();
+  },{capture:true,passive:false});
+  const end=e=>{for(const t of e.changedTouches)active.delete(t.identifier);recalc()};
+  document.addEventListener('touchend',end,{capture:true,passive:false});
+  document.addEventListener('touchcancel',end,{capture:true,passive:false});
+ }else{
+  // Мышь / браузеры без TouchEvent — кликабельные стики на экране
+  const bind=(el,side)=>{
+   let id=null,sx=0,sy=0;
+   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
+    sx=e.clientX;sy=e.clientY;active.set('m:'+side,{side,sx,sy,dx:0,dy:0});recalc()});
+   addEventListener('pointermove',e=>{const a=active.get('m:'+side);if(!a||e.pointerId!==id)return;
+    const r=radius();a.dx=clamp(e.clientX-sx,-r,r);a.dy=clamp(e.clientY-sy,-r,r);recalc()});
+   const stop=e=>{if(e.pointerId!==id)return;id=null;active.delete('m:'+side);recalc()};
+   addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+  };
+  bind(driveEl,'drive');bind(fireEl,'fire');
+ }
  document.getElementById('restart').onclick=()=>reset();
  touch.addEventListener('contextmenu',e=>e.preventDefault());
  document.addEventListener('gesturestart',e=>e.preventDefault());
@@ -683,14 +701,12 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
   if(next!==mode){mode=next;clear()}
   root.classList.toggle('mobile-portrait',next==='portrait');
   root.classList.toggle('mobile-landscape',next==='landscape');
-  resize(); // камера пересчитывает aspect при каждом повороте
+  resize();
  };
  addEventListener('resize',syncOrientation,{passive:true});
  addEventListener('orientationchange',()=>{clear();syncOrientation();setTimeout(syncOrientation,250);setTimeout(syncOrientation,600)});
  coarse.addEventListener?.('change',syncOrientation);
  syncOrientation();
- const lock=()=>{try{screen.orientation?.lock?.('landscape')?.catch?.(()=>{})}catch{}};
- addEventListener('pointerdown',lock,{once:true,passive:true});
 })();
 reset();loop();
 </script>
