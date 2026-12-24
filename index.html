@@ -64,11 +64,12 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
  #stick-gas.active{border-color:#ffe45c;box-shadow:inset 0 0 34px #ff3b2a88,0 0 28px #ff3b2a77,3px 4px 0 #c3124a}
  #stick-gas.active .knob{box-shadow:0 0 26px #ff3b2acc,inset 0 -3px 6px #6e0818}
  #stick-gas .stick-label{color:#ff9c7a}
- .half{position:absolute;pointer-events:auto;touch-action:none;z-index:3}
- .half.l{left:0;top:0;bottom:0;width:50%}
- .half.r{right:0;top:0;bottom:0;width:50%}
- .half.t{top:0;left:0;right:0;height:50%}
- .half.b{bottom:0;left:0;right:0;height:50%}
+ .z{position:absolute;pointer-events:auto;touch-action:none;z-index:3}
+ .z.l{left:0;top:0;bottom:0;width:33.33%}
+ .z.m{left:33.33%;top:0;bottom:0;width:33.34%}
+ .z.r{right:0;top:0;bottom:0;width:33.33%}
+ .z.t{top:0;left:0;right:0;height:50%}
+ .z.b{bottom:0;left:0;right:0;height:50%}
  #fire{position:absolute;right:calc(18px + env(safe-area-inset-right,0px) + (clamp(104px,23vh,148px) - clamp(58px,13vh,74px))/2);
   bottom:calc(56px + clamp(104px,23vh,148px) + env(safe-area-inset-bottom,0px));
   width:clamp(58px,13vh,74px);height:clamp(58px,13vh,74px);border-radius:50%;
@@ -95,12 +96,11 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 <button id="sound" aria-label="Музыка">🔊</button>
 <button id="restart" aria-label="Заново">↻</button>
 <div id="touch">
-  <div class="stick" id="stick-dir" aria-label="Направление"><div class="half l" aria-label="Влево"></div><div class="half r" aria-label="Вправо"></div><div class="knob"></div><div class="stick-label">◀ НАПРАВЛЕНИЕ ▶</div></div>
-  <button id="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
-  <div class="stick" id="stick-gas" aria-label="Вперёд и назад"><div class="half t" aria-label="Вперёд"></div><div class="half b" aria-label="Назад"></div><div class="knob"></div><div class="stick-label">↑ ВПЕРЁД · ↓ НАЗАД</div></div>
+  <div class="stick" id="stick-dir" aria-label="Направление"><div class="z l" data-z="left" aria-label="Влево"></div><div class="z m" data-z="straight" aria-label="Прямо"></div><div class="z r" data-z="right" aria-label="Вправо"></div><div class="knob"></div><div class="stick-label">◀ НАПРАВЛЕНИЕ ▶</div></div>
+  <button id="fire" data-z="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
+  <div class="stick" id="stick-gas" aria-label="Вперёд и назад"><div class="z t" data-z="fwd" aria-label="Вперёд"></div><div class="z b" data-z="back" aria-label="Назад"></div><div class="knob"></div><div class="stick-label">↑ ВПЕРЁД · ↓ НАЗАД</div></div>
 </div>
 <div id="dbg"></div>
-<div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
 <audio id="music" src="assets/bad-to-the-bone.mp3" loop preload="auto"></audio>
 <script src="assets/three.min.js"></script>
 <script>
@@ -439,7 +439,6 @@ return{n,...m,k,p:at(i,off,.9),a,va:a,turn:0,v:0,vy:0,i,kx:0,kz:0,stun:0,ammo:3,
 look.copy(ships[0].p)}
 addEventListener('keydown',e=>{if(e.code=='Space'||e.code.startsWith('Arrow'))e.preventDefault();keys[e.code]=true});
 addEventListener('keyup',e=>keys[e.code]=false);addEventListener('blur',()=>keys={});
-document.querySelectorAll('#pad button').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[b.dataset.k]=false});
 
 // звуковые эффекты (без музыки и голоса): сэмплы рассчитываются при первом нажатии; M выключает
 let ac,out,wet,eng,bank,muted=false,tick=9;const last={},VOL=.14,TAU=Math.PI*2;
@@ -650,80 +649,66 @@ const place=[...ships].sort((a,b)=>b.prog-a.prog).indexOf(me)+1;
 hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/${LAPS}\nМесто ${place}/${ships.length}\n${WEAPON[me.weapon]} ${me.weapon=='gun'?me.ammo:me.extra}`+(showFps?`\nКадров/с ${fps}`:'');
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
-// Мобильный геймпад: левый стик = НАПРАВЛЕНИЕ (◀/▶), правый = ВПЕРЁД/НАЗАД (↑/↓),
-// кнопка над правым = ОГОНЬ. Только зоны касания (hit-testing браузера) — никаких
-// clientX/clientY/getBoundingClientRect/touchmove-разностей, которые ломались в Safari.
+// ══ Мобильное управление: чистый модуль на одном Pointer Events ═══════════
+// Левый стик: ◀ / прямо / ▶ — направление. Правый: ↑ вперёд / ↓ назад — ход.
+// Кнопка над правым: ✹ огонь. Никаких координат, rect, touchmove и ветвлений
+// Touch/Pointer: только попадание пальца в DOM-зону и pointerId для отпускания.
 (()=>{
  const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
  const dirEl=document.getElementById('stick-dir'),gasEl=document.getElementById('stick-gas'),fireEl=document.getElementById('fire');
- const leftEl=dirEl.querySelector('.half.l'),rightEl=dirEl.querySelector('.half.r');
- const fwdEl=gasEl.querySelector('.half.t'),backEl=gasEl.querySelector('.half.b'),dbg=document.getElementById('dbg');
- const active=new Map(); // identifier -> 'left' | 'right' | 'fwd' | 'back' | 'fire'
- const recalc=()=>{
-  let left=false,right=false,fwd=false,back=false,firing=false;
-  for(const side of active.values()){
-   if(side==='left')left=true;
-   else if(side==='right')right=true;
-   else if(side==='fwd')fwd=true;
-   else if(side==='back')back=true;
-   else firing=true;
+ const dbg=document.getElementById('dbg');
+ const pointers=new Map(); // pointerId -> 'left'|'straight'|'right'|'fwd'|'back'|'fire'
+
+ const apply=()=>{
+  let left=false,right=false,fwd=false,back=false,fire=false;
+  for(const z of pointers.values()){
+   if(z==='left')left=true; else if(z==='right')right=true;
+   else if(z==='fwd')fwd=true; else if(z==='back')back=true;
+   else if(z==='fire')fire=true;
   }
   touchDrive.x=(right?1:0)-(left?1:0);
   touchDrive.y=fwd?1:(back?-0.6:0);
-  touchDrive.fire=firing;
+  touchDrive.fire=fire;
   dirEl.classList.toggle('left',left);
   dirEl.classList.toggle('right',right);
   dirEl.classList.toggle('active',left||right);
   gasEl.classList.toggle('t',fwd);
   gasEl.classList.toggle('b',back);
   gasEl.classList.toggle('active',fwd||back);
-  fireEl.classList.toggle('active',firing);
-  if(dbg)dbg.textContent=`ГАЗ ${touchDrive.y.toFixed(2)}  РУЛЬ ${touchDrive.x.toFixed(2)}  ОГОНЬ ${firing?'ДА':'—'}`;
+  fireEl.classList.toggle('active',fire);
+  if(dbg)dbg.textContent=`ГАЗ ${touchDrive.y.toFixed(2)}  РУЛЬ ${touchDrive.x.toFixed(2)}  ОГОНЬ ${fire?'ДА':'—'}`;
  };
- const clear=()=>{active.clear();recalc()};
- const bind=(el,side)=>{
-  if(window.TouchEvent){
-   el.addEventListener('touchstart',e=>{
-    e.preventDefault();
-    for(const t of e.changedTouches)active.set(t.identifier,side);
-    recalc();
-   },{passive:false});
-  }else{
-   let id=null;
-   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
-    active.set('m:'+side,side);recalc()});
-   const stop=e=>{if(e.pointerId!==id)return;id=null;active.delete('m:'+side);recalc()};
-   addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
-   addEventListener('lostpointercapture',stop);
-  }
- };
- bind(leftEl,'left');bind(rightEl,'right');bind(fwdEl,'fwd');bind(backEl,'back');bind(fireEl,'fire');
- if(window.TouchEvent){
-  const end=e=>{for(const t of e.changedTouches)active.delete(t.identifier);recalc()};
-  document.addEventListener('touchend',end,{capture:true,passive:false});
-  document.addEventListener('touchcancel',end,{capture:true,passive:false});
-  document.addEventListener('touchmove',e=>{if(active.size)e.preventDefault()},{capture:true,passive:false});
+ const clear=()=>{pointers.clear();apply()};
+ for(const el of touch.querySelectorAll('[data-z]')){
+  el.addEventListener('pointerdown',e=>{
+   e.preventDefault();
+   pointers.set(e.pointerId,el.dataset.z);
+   try{el.setPointerCapture(e.pointerId)}catch{}
+   apply();
+  });
  }
- document.getElementById('restart').onclick=()=>reset();
+ const release=e=>{if(pointers.delete(e.pointerId))apply()};
+ addEventListener('pointerup',release);
+ addEventListener('pointercancel',release);
+ addEventListener('lostpointercapture',release);
  touch.addEventListener('contextmenu',e=>e.preventDefault());
  document.addEventListener('gesturestart',e=>e.preventDefault());
+ document.getElementById('restart').onclick=()=>reset();
  addEventListener('blur',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- const coarse=matchMedia('(pointer:coarse)');
  let mode='';
- const syncOrientation=()=>{
-  const mobile=coarse.matches||innerWidth<=900,portrait=innerHeight>innerWidth;
-  const next=mobile?(portrait?'portrait':'landscape'):'desktop';
+ const orient=()=>{
+  const mobile=matchMedia('(pointer:coarse)').matches||innerWidth<=900;
+  const next=mobile?(innerHeight>innerWidth?'portrait':'landscape'):'desktop';
   if(next!==mode){mode=next;clear()}
   root.classList.toggle('mobile-portrait',next==='portrait');
   root.classList.toggle('mobile-landscape',next==='landscape');
   resize();
  };
- addEventListener('resize',syncOrientation,{passive:true});
- addEventListener('orientationchange',()=>{clear();syncOrientation();setTimeout(syncOrientation,250);setTimeout(syncOrientation,600)});
- coarse.addEventListener?.('change',syncOrientation);
- syncOrientation();
+ addEventListener('resize',orient,{passive:true});
+ addEventListener('orientationchange',()=>{clear();orient();setTimeout(orient,300)});
+ orient();
 })();
 reset();loop();
 </script>
