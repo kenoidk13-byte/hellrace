@@ -72,7 +72,7 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 <button id="sound" aria-label="Музыка">🔊</button>
 <button id="restart" aria-label="Заново">↻</button>
 <div id="touch">
-  <div class="stick" id="stick-drive" aria-label="Езда: руль и газ"><div class="knob"></div><div class="stick-label">ЕЗДА</div></div>
+  <div class="stick" id="stick-drive" aria-label="Езда: вверх газ, влево и вправо руль"><div class="knob"></div><div class="stick-label">↑ ГАЗ · ↔ РУЛЬ</div></div>
   <div class="stick" id="stick-fire" aria-label="Огонь"><div class="knob"></div><div class="stick-label">✹ ОГОНЬ</div></div>
 </div>
 <div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
@@ -631,26 +631,28 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
  if(!touch)return;
  const state={x:0,y:0,fx:0,fy:0,fire:false};
  const sync=()=>{
-  touchDrive.x=Math.abs(state.x)<0.12?0:T.MathUtils.clamp((Math.abs(state.x)-0.12)/0.7,0,1)*Math.sign(state.x);
-  touchDrive.y=Math.max(0,Math.min(1,(-state.y-0.12)/0.7));
+  touchDrive.x=Math.abs(state.x)<0.1?0:T.MathUtils.clamp((Math.abs(state.x)-0.1)/0.65,0,1)*Math.sign(state.x);
+  touchDrive.y=Math.max(0,Math.min(1,(-state.y-0.08)/0.6));
   touchDrive.fire=state.fire||Math.hypot(state.fx,state.fy)>0.25;
  };
  const ends=[];
- // Центёр берётся из актуального rect на каждом движении: в Safari при повороте
- // layout-вьюпорт и clientX/clientY могут расходиться, и старый центр «залипал».
+ // В Safari ландшафта clientX/clientY и getBoundingClientRect() могут быть в
+ // разных системах координат (панель браузера / safe-area). Поэтому стик считает
+ // смещение ОТ ТОЧКИ КАСАНИЯ, а не от центра элемента — это работает везде.
  const bindStick=(el,on)=>{
-  const knob=el.querySelector('.knob');let id=null;
+  const knob=el.querySelector('.knob');let id=null,sx=0,sy=0,r=40;
   const point=(x,y)=>{
-   const b=el.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2,r=b.width*.34;
-   const dx=Math.max(-r,Math.min(r,x-cx)),dy=Math.max(-r,Math.min(r,y-cy));
+   const dx=Math.max(-r,Math.min(r,x-sx)),dy=Math.max(-r,Math.min(r,y-sy));
    knob.style.transform=`translate(${dx}px,${dy}px)`;
    on(dx/r,dy/r,true);
   };
+  const begin=(x,y)=>{sx=x;sy=y;r=Math.max(36,(el.getBoundingClientRect().width||110)*.34);
+   knob.style.transform='translate(0px,0px)';el.classList.add('active');on(0,0,true)};
   const end=()=>{if(id===null)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0,false)};
   ends.push(end);
   if(window.TouchEvent){
    el.addEventListener('touchstart',e=>{e.preventDefault();if(id!==null)return;
-    const t=e.changedTouches[0];id=t.identifier;el.classList.add('active');point(t.clientX,t.clientY)},{passive:false});
+    const t=e.changedTouches[0];id=t.identifier;begin(t.clientX,t.clientY)},{passive:false});
    addEventListener('touchmove',e=>{if(id===null)return;
     for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();point(t.clientX,t.clientY);break}},{passive:false});
    addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===id){e.preventDefault();end();break}},{passive:false});
@@ -658,7 +660,7 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
   }else{
    el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
     try{el.setPointerCapture(id)}catch{}
-    el.classList.add('active');point(e.clientX,e.clientY)});
+    begin(e.clientX,e.clientY)});
    addEventListener('pointermove',e=>{if(e.pointerId===id)point(e.clientX,e.clientY)});
    addEventListener('pointerup',e=>{if(e.pointerId===id)end()});
    addEventListener('pointercancel',e=>{if(e.pointerId===id)end()});
