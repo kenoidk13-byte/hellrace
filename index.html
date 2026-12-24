@@ -64,6 +64,16 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
  #stick-steer.active{border-color:#ffe45c;box-shadow:inset 0 0 34px #ff3b2a88,0 0 28px #ff3b2a77,3px 4px 0 #c3124a}
  #stick-steer.active .knob{box-shadow:0 0 26px #ff3b2acc,inset 0 -3px 6px #6e0818}
  #stick-steer .stick-label{color:#ff9c7a}
+ #fire{position:absolute;right:calc(18px + env(safe-area-inset-right,0px) + (clamp(104px,23vh,148px) - clamp(58px,13vh,74px))/2);
+  bottom:calc(56px + clamp(104px,23vh,148px) + env(safe-area-inset-bottom,0px));
+  width:clamp(58px,13vh,74px);height:clamp(58px,13vh,74px);border-radius:50%;
+  pointer-events:auto;touch-action:none;z-index:2;display:grid;place-items:center;align-content:center;gap:0;
+  background:radial-gradient(circle at 38% 30%,#ffb04a,#ff3b2a 45%,#c3124a 100%);
+  color:#fff3c4;border:2px solid #ffe45c;box-shadow:0 0 0 3px #170c2299,3px 4px 0 #7d0a2b,0 0 18px #ff3b2a88;
+  font:clamp(9px,1.9vh,12px) "Russo One",sans-serif;letter-spacing:.05em;line-height:1;
+  transition:transform .08s,filter .12s;cursor:pointer}
+ #fire b{font-size:1.5em;line-height:.85;font-weight:400}
+ #fire.active{transform:scale(.9);filter:brightness(1.3);box-shadow:0 0 0 3px #170c2299,0 0 26px #ffe45caa}
 }
 </style>
 </head>
@@ -74,7 +84,8 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 <button id="restart" aria-label="Заново">↻</button>
 <div id="touch">
   <div class="stick" id="stick-drive" aria-label="Газ"><div class="knob"></div><div class="stick-label">↑ ГАЗ</div></div>
-  <div class="stick" id="stick-steer" aria-label="Направление и огонь"><div class="knob"></div><div class="stick-label">✹ РУЛЬ · ОГОНЬ</div></div>
+  <button id="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
+  <div class="stick" id="stick-steer" aria-label="Направление"><div class="knob"></div><div class="stick-label">↔ НАПРАВЛЕНИЕ</div></div>
 </div>
 <div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
 <audio id="music" src="assets/bad-to-the-bone.mp3" loop preload="auto"></audio>
@@ -626,39 +637,44 @@ const place=[...ships].sort((a,b)=>b.prog-a.prog).indexOf(me)+1;
 hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/${LAPS}\nМесто ${place}/${ships.length}\n${WEAPON[me.weapon]} ${me.weapon=='gun'?me.ammo:me.extra}`+(showFps?`\nКадров/с ${fps}`:'');
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
-// Мобильный геймпад, два стика: левый = ГАЗ, правый = НАПРАВЛЕНИЕ + ОГОНЬ.
+// Мобильный геймпад: левый стик = ГАЗ, правый = НАПРАВЛЕНИЕ, кнопка над ним = ОГОНЬ.
 // Зоны задаются долями ширины экрана — без getBoundingClientRect / setPointerCapture,
 // которые в Safari ландшафта дают сдвиг координат.
 (()=>{
  const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
- const driveEl=document.getElementById('stick-drive'),steerEl=document.getElementById('stick-steer');
+ const driveEl=document.getElementById('stick-drive'),steerEl=document.getElementById('stick-steer'),fireEl=document.getElementById('fire');
  const driveKnob=driveEl.querySelector('.knob'),steerKnob=steerEl.querySelector('.knob');
  const clamp=T.MathUtils.clamp;
  const active=new Map(); // identifier -> {side,sx,sy,dx,dy}
  const radius=()=>Math.max(40,Math.min(innerWidth,innerHeight)*0.16);
  const recalc=()=>{
-  const r=radius();let dx=0,dy=0,sdx=0,sdy=0,driving=false,steering=false;
+  const r=radius();let dx=0,dy=0,sdx=0,sdy=0,driving=false,steering=false,firing=false;
   for(const a of active.values()){
    if(a.side==='drive'){driving=true;dx+=a.dx;dy+=a.dy}
+   else if(a.side==='fire')firing=true;
    else{steering=true;sdx+=a.dx;sdy+=a.dy}
   }
-  // Левый стик НЕ крутит — только газ. Правый задаёт направление и стреляет, пока зажат.
+  // Левый стик НЕ крутит — только газ. Правый задаёт направление. Кнопка — огонь.
   touchDrive.x=clamp(sdx/r,-1,1);
-  touchDrive.y=Math.max(driving?clamp(0.8-dy/r*0.35,0.4,1):0,clamp(-sdy/r,0,1)*0.9);
-  touchDrive.fire=steering;
+  touchDrive.y=driving?clamp(0.8-dy/r*0.35,0.4,1):0;
+  touchDrive.fire=firing;
   driveKnob.style.transform=driving?`translate(${clamp(dx,-r,r)}px,${clamp(dy,-r,r)}px)`:'';
   steerKnob.style.transform=steering?`translate(${clamp(sdx,-r,r)}px,${clamp(sdy,-r,r)}px)`:'';
   driveEl.classList.toggle('active',driving);
   steerEl.classList.toggle('active',steering);
+  fireEl.classList.toggle('active',firing);
  };
  const clear=()=>{active.clear();recalc()};
  if(window.TouchEvent){
   document.addEventListener('touchstart',e=>{
    if(e.target?.closest?.('#sound,#restart'))return;
    for(const t of e.changedTouches){
-    if(!active.has(t.identifier))
-     active.set(t.identifier,{side:t.clientX<innerWidth*0.5?'drive':'steer',sx:t.clientX,sy:t.clientY,dx:0,dy:0});
+    if(active.has(t.identifier))continue;
+    const side=t.target?.closest?.('#fire')?'fire':
+     (t.clientX<innerWidth*0.5?'drive':
+      (t.clientX>innerWidth*0.78&&t.clientY<innerHeight*0.45?'fire':'steer'));
+    active.set(t.identifier,{side,sx:t.clientX,sy:t.clientY,dx:0,dy:0});
    }
    e.preventDefault();recalc();
   },{capture:true,passive:false});
@@ -686,6 +702,9 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
    addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   };
   bind(driveEl,'drive');bind(steerEl,'steer');
+  fireEl.addEventListener('pointerdown',e=>{e.preventDefault();active.set('m:fire',{side:'fire',sx:0,sy:0,dx:0,dy:0});recalc()});
+  addEventListener('pointerup',()=>{if(active.delete('m:fire'))recalc()});
+  addEventListener('pointercancel',()=>{if(active.delete('m:fire'))recalc()});
  }
  document.getElementById('restart').onclick=()=>reset();
  touch.addEventListener('contextmenu',e=>e.preventDefault());
