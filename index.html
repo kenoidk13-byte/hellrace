@@ -74,6 +74,9 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
   transition:transform .08s,filter .12s;cursor:pointer}
  #fire b{font-size:1.5em;line-height:.85;font-weight:400}
  #fire.active{transform:scale(.9);filter:brightness(1.3);box-shadow:0 0 0 3px #170c2299,0 0 26px #ffe45caa}
+ #dbg{display:none;position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;
+  pointer-events:none;font:10px "Russo One",sans-serif;letter-spacing:.06em;color:#ffe45caa;background:#170c2299;padding:3px 8px;border-radius:6px;white-space:pre}
+ html.mobile-landscape #dbg{display:block}
 }
 </style>
 </head>
@@ -87,6 +90,7 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
   <button id="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
   <div class="stick" id="stick-steer" aria-label="Направление"><div class="knob"></div><div class="stick-label">↔ НАПРАВЛЕНИЕ</div></div>
 </div>
+<div id="dbg"></div>
 <div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
 <audio id="music" src="assets/bad-to-the-bone.mp3" loop preload="auto"></audio>
 <script src="assets/three.min.js"></script>
@@ -638,13 +642,14 @@ hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
 // Мобильный геймпад: левый стик = ГАЗ, правый = НАПРАВЛЕНИЕ, кнопка над ним = ОГОНЬ.
-// Зоны задаются долями ширины экрана — без getBoundingClientRect / setPointerCapture,
-// которые в Safari ландшафта дают сдвиг координат.
+// В Safari ландшафта clientX/clientY и размеры вьюпорта могут быть в разных системах
+// координат. Поэтому КАКОЙ стик нажат определяет сам элемент (hit-testing браузера),
+// а руль считается только по смещению ОТ ТОЧКИ КАСАНИЯ — без rect и без порогов по X.
 (()=>{
  const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
  const driveEl=document.getElementById('stick-drive'),steerEl=document.getElementById('stick-steer'),fireEl=document.getElementById('fire');
- const driveKnob=driveEl.querySelector('.knob'),steerKnob=steerEl.querySelector('.knob');
+ const driveKnob=driveEl.querySelector('.knob'),steerKnob=steerEl.querySelector('.knob'),dbg=document.getElementById('dbg');
  const clamp=T.MathUtils.clamp;
  const active=new Map(); // identifier -> {side,sx,sy,dx,dy}
  const radius=()=>Math.max(40,Math.min(innerWidth,innerHeight)*0.16);
@@ -664,20 +669,19 @@ engine(me);cheer(time);hell(dt);R.render(S,cam)}
   driveEl.classList.toggle('active',driving);
   steerEl.classList.toggle('active',steering);
   fireEl.classList.toggle('active',firing);
+  if(dbg)dbg.textContent=`ГАЗ ${touchDrive.y.toFixed(2)}  РУЛЬ ${touchDrive.x.toFixed(2)}  ОГОНЬ ${firing?'ДА':'—'}`;
  };
  const clear=()=>{active.clear();recalc()};
  if(window.TouchEvent){
-  document.addEventListener('touchstart',e=>{
-   if(e.target?.closest?.('#sound,#restart'))return;
-   for(const t of e.changedTouches){
-    if(active.has(t.identifier))continue;
-    const side=t.target?.closest?.('#fire')?'fire':
-     (t.clientX<innerWidth*0.5?'drive':
-      (t.clientX>innerWidth*0.78&&t.clientY<innerHeight*0.45?'fire':'steer'));
+  const bind=(el,side)=>{
+   el.addEventListener('touchstart',e=>{
+    e.preventDefault();e.stopPropagation();
+    const t=e.changedTouches[0];
     active.set(t.identifier,{side,sx:t.clientX,sy:t.clientY,dx:0,dy:0});
-   }
-   e.preventDefault();recalc();
-  },{capture:true,passive:false});
+    recalc();
+   },{passive:false});
+  };
+  bind(driveEl,'drive');bind(steerEl,'steer');bind(fireEl,'fire');
   document.addEventListener('touchmove',e=>{
    const r=radius();
    for(const t of e.changedTouches){
