@@ -27,46 +27,42 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 
 /* ── Мобильный ландшафтный геймпад ─────────────────────────────────── */
 #touch,#rotate{display:none}
-@keyframes firePulse{0%,100%{box-shadow:0 0 0 4px #170c2288,4px 5px 0 #7d0a2b,0 0 18px #ff3b2a44}50%{box-shadow:0 0 0 4px #170c2288,4px 5px 0 #7d0a2b,0 0 30px #ff3b2a99}}
 @keyframes tip{0%,20%{transform:rotate(0)}55%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 @media (pointer:coarse),(max-width:900px){
+ html.mobile-portrait #rotate{display:grid}
+ html.mobile-portrait #touch{display:none}
  #rotate{position:fixed;inset:0;z-index:50;place-items:center;background:radial-gradient(circle at 50% 40%,#2a0806,#170c22 72%);text-align:center;padding:24px}
  #rotate .phone{width:56px;height:92px;border:3px solid #ffe45c;border-radius:12px;box-shadow:0 0 24px #c3124a88,4px 4px 0 #c3124a;animation:tip 1.8s ease-in-out infinite;margin:0 auto 22px;position:relative}
  #rotate .phone:after{content:'';position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:18px;height:3px;border-radius:2px;background:#ffe45c}
  #rotate p{margin:0;font-size:clamp(18px,5vw,26px);line-height:1.25;text-shadow:2px 2px 0 #c3124a}
  #rotate small{display:block;margin-top:10px;font:11px "Russo One",sans-serif;color:#ffe45c99;letter-spacing:.1em}
- @media (orientation:portrait){#rotate{display:grid}}
- @media (orientation:landscape){
-  #hud{font-size:clamp(12px,2.7vh,16px);text-shadow:1px 1px 0 #c3124a}
-  #msg{top:19%;font-size:clamp(22px,7vw,56px)}
-  #sound{right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));min-width:40px;height:34px;font-size:14px}
-  #restart{position:fixed;right:calc(58px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:10;min-width:40px;height:34px;border-radius:8px;background:#170c22cc;color:#ffe45c;border:1px solid #ffe45c88;box-shadow:2px 2px 0 #c3124a;font-size:15px;display:grid;place-items:center;cursor:pointer}
-  #touch{display:block;position:fixed;inset:0;z-index:9;pointer-events:none}
-  .stick{position:absolute;width:clamp(104px,23vh,148px);height:clamp(104px,23vh,148px);border-radius:50%;pointer-events:auto;touch-action:none;
-   background:radial-gradient(circle at 50% 50%,#170c2299 0%,#170c22cc 68%,#2a0806dd 100%);
-   border:2px solid #ffe45c55;box-shadow:inset 0 0 26px #0009,0 0 0 4px #170c2255,3px 4px 0 #c3124a66;
-   display:grid;place-items:center;transition:border-color .15s,box-shadow .15s}
-  .stick.active{border-color:#ffe45c;box-shadow:inset 0 0 30px #c3124a55,0 0 22px #ffe45c44,3px 4px 0 #c3124a}
-  .stick:before,.stick:after{content:'';position:absolute;background:#ffe45c2b;pointer-events:none}
-  .stick:before{width:1px;height:72%;top:14%}
-  .stick:after{height:1px;width:72%;left:14%}
-  .knob{position:relative;z-index:2;width:44%;height:44%;border-radius:50%;pointer-events:none;
-   background:radial-gradient(circle at 35% 30%,#fff0a0,#ffe45c 55%,#d8a821);
-   border:2px solid #170c22;box-shadow:0 3px 10px #000a,inset 0 -3px 6px #b47c00}
-  .stick.active .knob{box-shadow:0 0 20px #ffe45c99,inset 0 -3px 6px #b47c00}
-  .stick-label{position:absolute;bottom:-19px;left:0;right:0;text-align:center;font:10px "Russo One",sans-serif;letter-spacing:.12em;color:#ffe45c99;text-shadow:1px 1px 0 #170c22}
-  #stick-steer{left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px))}
-  #stick-gas{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px))}
-  #fire{position:absolute;right:calc(34px + env(safe-area-inset-right,0px) + clamp(104px,23vh,148px));
-   bottom:calc(42px + env(safe-area-inset-bottom,0px));width:clamp(74px,16vh,104px);height:clamp(74px,16vh,104px);
-   border-radius:50%;pointer-events:auto;touch-action:none;display:grid;place-items:center;align-content:center;gap:2px;
-   background:radial-gradient(circle at 38% 30%,#ff8a3a,#ff3b2a 42%,#c3124a 100%);
-   color:#fff3c4;border:2px solid #ffe45c;animation:firePulse 2.4s ease-in-out infinite;
-   font:clamp(12px,2.2vh,16px) "Russo One",sans-serif;letter-spacing:.06em;
-   transition:transform .08s,filter .12s;cursor:pointer}
-  #fire b{font-size:1.5em;line-height:.9;font-weight:400}
-  #fire.active,#fire:active{transform:scale(.9);filter:brightness(1.25)}
- }
+ html.mobile-landscape #hud{font-size:clamp(12px,2.7vh,16px);text-shadow:1px 1px 0 #c3124a}
+ html.mobile-landscape #msg{top:19%;font-size:clamp(22px,7vw,56px)}
+ html.mobile-landscape #sound{right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));min-width:40px;height:34px;font-size:14px}
+ html.mobile-landscape #restart{position:fixed;right:calc(58px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:10;min-width:40px;height:34px;border-radius:8px;background:#170c22cc;color:#ffe45c;border:1px solid #ffe45c88;box-shadow:2px 2px 0 #c3124a;font-size:15px;display:grid;place-items:center;cursor:pointer}
+ html.mobile-landscape #touch{display:block;position:fixed;inset:0;z-index:9;pointer-events:none}
+ .stick{position:absolute;width:clamp(104px,23vh,148px);height:clamp(104px,23vh,148px);border-radius:50%;pointer-events:auto;touch-action:none;
+  background:radial-gradient(circle at 50% 50%,#170c2299 0%,#170c22cc 68%,#2a0806dd 100%);
+  border:2px solid #ffe45c55;box-shadow:inset 0 0 26px #0009,0 0 0 4px #170c2255,3px 4px 0 #c3124a66;
+  display:grid;place-items:center;transition:border-color .15s,box-shadow .15s}
+ .stick.active{border-color:#ffe45c;box-shadow:inset 0 0 30px #c3124a55,0 0 22px #ffe45c44,3px 4px 0 #c3124a}
+ .stick:before,.stick:after{content:'';position:absolute;background:#ffe45c2b;pointer-events:none}
+ .stick:before{width:1px;height:72%;top:14%}
+ .stick:after{height:1px;width:72%;left:14%}
+ .knob{position:relative;z-index:2;width:44%;height:44%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,#fff0a0,#ffe45c 55%,#d8a821);
+  border:2px solid #170c22;box-shadow:0 3px 10px #000a,inset 0 -3px 6px #b47c00;
+  transition:background .12s,box-shadow .12s}
+ .stick.active .knob{box-shadow:0 0 20px #ffe45c99,inset 0 -3px 6px #b47c00}
+ .stick-label{position:absolute;bottom:-19px;left:0;right:0;text-align:center;font:10px "Russo One",sans-serif;letter-spacing:.12em;color:#ffe45c99;text-shadow:1px 1px 0 #170c22}
+ #stick-drive{left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px))}
+ #stick-fire{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px));
+  border-color:#ff5a3c88;background:radial-gradient(circle at 50% 50%,#3a0a0a99,#2a0806dd 70%,#170c22ee 100%)}
+ #stick-fire:before,#stick-fire:after{background:#ff5a3c44}
+ #stick-fire .knob{background:radial-gradient(circle at 35% 30%,#ffc38a,#ff4b2b 55%,#b00d28);box-shadow:0 3px 10px #000a,inset 0 -3px 6px #6e0818}
+ #stick-fire.active{border-color:#ffe45c;box-shadow:inset 0 0 34px #ff3b2a88,0 0 28px #ff3b2a77,3px 4px 0 #c3124a}
+ #stick-fire.active .knob{box-shadow:0 0 26px #ff3b2acc,inset 0 -3px 6px #6e0818}
+ #stick-fire .stick-label{color:#ff9c7a}
 }
 </style>
 </head>
@@ -76,9 +72,8 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 <button id="sound" aria-label="Музыка">🔊</button>
 <button id="restart" aria-label="Заново">↻</button>
 <div id="touch">
-  <div class="stick" id="stick-steer" aria-label="Руль"><div class="knob"></div><div class="stick-label">РУЛЬ</div></div>
-  <div class="stick" id="stick-gas" aria-label="Газ"><div class="knob"></div><div class="stick-label">ГАЗ</div></div>
-  <button id="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
+  <div class="stick" id="stick-drive" aria-label="Езда: руль и газ"><div class="knob"></div><div class="stick-label">ЕЗДА</div></div>
+  <div class="stick" id="stick-fire" aria-label="Огонь"><div class="knob"></div><div class="stick-label">✹ ОГОНЬ</div></div>
 </div>
 <div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
 <audio id="music" src="assets/bad-to-the-bone.mp3" loop preload="auto"></audio>
@@ -626,27 +621,47 @@ const place=[...ships].sort((a,b)=>b.prog-a.prog).indexOf(me)+1;
 hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/${LAPS}\nМесто ${place}/${ships.length}\n${WEAPON[me.weapon]} ${me.weapon=='gun'?me.ammo:me.extra}`+(showFps?`\nКадров/с ${fps}`:'');
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
-// Мобильный ландшафтный геймпад: два стика + кнопка огня
+// Мобильный ландшафтный геймпад: левый стик — езда, правый — огонь
 (()=>{
- const touch=document.getElementById('touch');
+ const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
- const state={sx:0,sy:0,g:0,fire:false};
- const sync=()=>{const x=state.sx;keys.ArrowLeft=x<-0.25;keys.ArrowRight=x>0.25;keys.ArrowUp=state.sy<-0.35||state.g<-0.35;keys.Space=state.fire};
+ const state={x:0,y:0,fx:0,fy:0,fire:false};
+ const sync=()=>{
+  keys.ArrowLeft=state.x<-0.25;keys.ArrowRight=state.x>0.25;keys.ArrowUp=state.y<-0.35;
+  keys.Space=state.fire||Math.hypot(state.fx,state.fy)>0.25;
+ };
+ const clear=()=>{
+  for(const el of touch.querySelectorAll('.stick')){el.classList.remove('active');el.querySelector('.knob').style.transform=''}
+  state.x=state.y=state.fx=state.fy=0;state.fire=false;sync();
+ };
  const stick=(el,on)=>{
   const knob=el.querySelector('.knob');let id=null,cx=0,cy=0,r=40;
-  const move=e=>{if(e.pointerId!==id)return;const dx=Math.max(-r,Math.min(r,e.clientX-cx)),dy=Math.max(-r,Math.min(r,e.clientY-cy));knob.style.transform=`translate(${dx}px,${dy}px)`;on(dx/r,dy/r)};
-  const end=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0)};
-  el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;el.setPointerCapture(id);const b=el.getBoundingClientRect();cx=b.left+b.width/2;cy=b.top+b.height/2;r=b.width*.34;el.classList.add('active');move(e)});
+  const move=e=>{if(e.pointerId!==id)return;const dx=Math.max(-r,Math.min(r,e.clientX-cx)),dy=Math.max(-r,Math.min(r,e.clientY-cy));knob.style.transform=`translate(${dx}px,${dy}px)`;on(dx/r,dy/r,id!==null)};
+  const end=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';el.classList.remove('active');on(0,0,false)};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
+   try{el.setPointerCapture(id)}catch{}
+   const b=el.getBoundingClientRect();cx=b.left+b.width/2;cy=b.top+b.height/2;r=b.width*.34;
+   el.classList.add('active');move(e)});
   el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('lostpointercapture',end);
  };
- stick(document.getElementById('stick-steer'),(x,y)=>{state.sx=x;state.sy=y;sync()});
- stick(document.getElementById('stick-gas'),(x,y)=>{state.g=y;sync()});
- const fire=document.getElementById('fire');let fireId=null;
- fire.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null)return;fireId=e.pointerId;fire.setPointerCapture(fireId);fire.classList.add('active');state.fire=true;sync()});
- const fireEnd=e=>{if(e.pointerId!==fireId)return;fireId=null;fire.classList.remove('active');state.fire=false;sync()};
- fire.addEventListener('pointerup',fireEnd);fire.addEventListener('pointercancel',fireEnd);fire.addEventListener('lostpointercapture',fireEnd);
+ stick(document.getElementById('stick-drive'),(x,y)=>{state.x=x;state.y=y;sync()});
+ stick(document.getElementById('stick-fire'),(x,y,pressed)=>{state.fx=x;state.fy=y;state.fire=pressed;sync()});
  document.getElementById('restart').onclick=()=>reset();
  touch.addEventListener('contextmenu',e=>e.preventDefault());
+ const coarse=matchMedia('(pointer:coarse)');
+ let mode='';
+ const syncOrientation=()=>{
+  const mobile=coarse.matches||innerWidth<=900,portrait=innerHeight>innerWidth;
+  const next=mobile?(portrait?'portrait':'landscape'):'desktop';
+  if(next!==mode){mode=next;clear()}
+  root.classList.toggle('mobile-portrait',next==='portrait');
+  root.classList.toggle('mobile-landscape',next==='landscape');
+  resize(); // камера пересчитывает aspect при каждом повороте
+ };
+ addEventListener('resize',syncOrientation,{passive:true});
+ addEventListener('orientationchange',()=>{syncOrientation();setTimeout(syncOrientation,250);setTimeout(syncOrientation,600)});
+ coarse.addEventListener?.('change',syncOrientation);
+ syncOrientation();
  const lock=()=>{try{screen.orientation?.lock?.('landscape')?.catch?.(()=>{})}catch{}};
  addEventListener('pointerdown',lock,{once:true,passive:true});
 })();
