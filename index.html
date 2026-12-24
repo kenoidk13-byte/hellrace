@@ -64,6 +64,9 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
  #stick-steer.active{border-color:#ffe45c;box-shadow:inset 0 0 34px #ff3b2a88,0 0 28px #ff3b2a77,3px 4px 0 #c3124a}
  #stick-steer.active .knob{box-shadow:0 0 26px #ff3b2acc,inset 0 -3px 6px #6e0818}
  #stick-steer .stick-label{color:#ff9c7a}
+ #stick-steer .half{position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;touch-action:none;z-index:3}
+ #stick-steer .half.l{left:0}
+ #stick-steer .half.r{right:0}
  #fire{position:absolute;right:calc(18px + env(safe-area-inset-right,0px) + (clamp(104px,23vh,148px) - clamp(58px,13vh,74px))/2);
   bottom:calc(56px + clamp(104px,23vh,148px) + env(safe-area-inset-bottom,0px));
   width:clamp(58px,13vh,74px);height:clamp(58px,13vh,74px);border-radius:50%;
@@ -74,6 +77,9 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
   transition:transform .08s,filter .12s;cursor:pointer}
  #fire b{font-size:1.5em;line-height:.85;font-weight:400}
  #fire.active{transform:scale(.9);filter:brightness(1.3);box-shadow:0 0 0 3px #170c2299,0 0 26px #ffe45caa}
+ #stick-drive.active .knob{transform:translateY(-18px)}
+ #stick-steer.left .knob{transform:translateX(-26px)}
+ #stick-steer.right .knob{transform:translateX(26px)}
  #dbg{display:none;position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;
   pointer-events:none;font:10px "Russo One",sans-serif;letter-spacing:.06em;color:#ffe45caa;background:#170c2299;padding:3px 8px;border-radius:6px;white-space:pre}
  html.mobile-landscape #dbg{display:block}
@@ -88,7 +94,7 @@ button{font:16px "Russo One",sans-serif;min-width:60px;height:54px;border:0;bord
 <div id="touch">
   <div class="stick" id="stick-drive" aria-label="Газ"><div class="knob"></div><div class="stick-label">↑ ГАЗ</div></div>
   <button id="fire" aria-label="Огонь"><b>✹</b>ОГОНЬ</button>
-  <div class="stick" id="stick-steer" aria-label="Направление"><div class="knob"></div><div class="stick-label">↔ НАПРАВЛЕНИЕ</div></div>
+  <div class="stick" id="stick-steer" aria-label="Направление"><div class="half l" aria-label="Влево"></div><div class="half r" aria-label="Вправо"></div><div class="knob"></div><div class="stick-label">◀ НАПРАВЛЕНИЕ ▶</div></div>
 </div>
 <div id="dbg"></div>
 <div id="pad"><button data-k="ArrowLeft" aria-label="Влево">◀</button><button data-k="ArrowRight" aria-label="Вправо">▶</button><button data-k="ArrowUp">Газ</button><button data-k="Space">Залп</button><button data-k="KeyR">Заново</button></div>
@@ -641,74 +647,57 @@ const place=[...ships].sort((a,b)=>b.prog-a.prog).indexOf(me)+1;
 hud.textContent=`Круг ${Math.min(LAPS,Math.max(1,Math.floor(me.prog/N)+1))}/${LAPS}\nМесто ${place}/${ships.length}\n${WEAPON[me.weapon]} ${me.weapon=='gun'?me.ammo:me.extra}`+(showFps?`\nКадров/с ${fps}`:'');
 msg.textContent=time<0?Math.ceil(-time):over?(over==me?'Победа!':`Победил ${over.n}`)+'\nR — заново':time<1?'Погнали!':me.dead?'Ремонт…':noteT>0?note:'';
 engine(me);cheer(time);hell(dt);R.render(S,cam)}
-// Мобильный геймпад: левый стик = ГАЗ, правый = НАПРАВЛЕНИЕ, кнопка над ним = ОГОНЬ.
-// В Safari ландшафта clientX/clientY и размеры вьюпорта могут быть в разных системах
-// координат. Поэтому КАКОЙ стик нажат определяет сам элемент (hit-testing браузера),
-// а руль считается только по смещению ОТ ТОЧКИ КАСАНИЯ — без rect и без порогов по X.
+// Мобильный геймпад: левый стик = ПОЛНЫЙ ГАЗ, правый = зоны ◀ / ▶, кнопка = ОГОНЬ.
+// Никаких clientX/clientY/getBoundingClientRect/touchmove-разностей: в Safari ландшафта
+// панель браузера сдвигает координаты, из-за чего газ залипал на 0.45, а руль сам крутил.
+// Работает только по тому, в КАКОЙ ЭЛЕМЕНТ попал палец (hit-testing браузера).
 (()=>{
  const root=document.documentElement,touch=document.getElementById('touch');
  if(!touch)return;
  const driveEl=document.getElementById('stick-drive'),steerEl=document.getElementById('stick-steer'),fireEl=document.getElementById('fire');
- const driveKnob=driveEl.querySelector('.knob'),steerKnob=steerEl.querySelector('.knob'),dbg=document.getElementById('dbg');
- const clamp=T.MathUtils.clamp;
- const active=new Map(); // identifier -> {side,sx,sy,dx,dy}
- const radius=()=>Math.max(40,Math.min(innerWidth,innerHeight)*0.16);
+ const leftEl=steerEl.querySelector('.half.l'),rightEl=steerEl.querySelector('.half.r'),dbg=document.getElementById('dbg');
+ const active=new Map(); // identifier -> 'drive' | 'left' | 'right' | 'fire'
  const recalc=()=>{
-  const r=radius();let dx=0,dy=0,sdx=0,sdy=0,driving=false,steering=false,firing=false;
-  for(const a of active.values()){
-   if(a.side==='drive'){driving=true;dx+=a.dx;dy+=a.dy}
-   else if(a.side==='fire')firing=true;
-   else{steering=true;sdx+=a.dx;sdy+=a.dy}
+  let driving=false,left=false,right=false,firing=false;
+  for(const side of active.values()){
+   if(side==='drive')driving=true;
+   else if(side==='left')left=true;
+   else if(side==='right')right=true;
+   else firing=true;
   }
-  // Левый стик НЕ крутит — только газ. Правый задаёт направление. Кнопка — огонь.
-  touchDrive.x=clamp(sdx/r,-1,1);
-  touchDrive.y=driving?clamp(0.8-dy/r*0.35,0.4,1):0;
+  touchDrive.y=driving?1:0;
+  touchDrive.x=(right?1:0)-(left?1:0);
   touchDrive.fire=firing;
-  driveKnob.style.transform=driving?`translate(${clamp(dx,-r,r)}px,${clamp(dy,-r,r)}px)`:'';
-  steerKnob.style.transform=steering?`translate(${clamp(sdx,-r,r)}px,${clamp(sdy,-r,r)}px)`:'';
   driveEl.classList.toggle('active',driving);
-  steerEl.classList.toggle('active',steering);
+  steerEl.classList.toggle('left',left);
+  steerEl.classList.toggle('right',right);
+  steerEl.classList.toggle('active',left||right);
   fireEl.classList.toggle('active',firing);
   if(dbg)dbg.textContent=`ГАЗ ${touchDrive.y.toFixed(2)}  РУЛЬ ${touchDrive.x.toFixed(2)}  ОГОНЬ ${firing?'ДА':'—'}`;
  };
  const clear=()=>{active.clear();recalc()};
- if(window.TouchEvent){
-  const bind=(el,side)=>{
+ const bind=(el,side)=>{
+  if(window.TouchEvent){
    el.addEventListener('touchstart',e=>{
-    e.preventDefault();e.stopPropagation();
-    const t=e.changedTouches[0];
-    active.set(t.identifier,{side,sx:t.clientX,sy:t.clientY,dx:0,dy:0});
+    e.preventDefault();
+    for(const t of e.changedTouches)active.set(t.identifier,side);
     recalc();
    },{passive:false});
-  };
-  bind(driveEl,'drive');bind(steerEl,'steer');bind(fireEl,'fire');
-  document.addEventListener('touchmove',e=>{
-   const r=radius();
-   for(const t of e.changedTouches){
-    const a=active.get(t.identifier);if(!a)continue;
-    a.dx=clamp(t.clientX-a.sx,-r,r);a.dy=clamp(t.clientY-a.sy,-r,r);
-   }
-   if(active.size)e.preventDefault();
-   recalc();
-  },{capture:true,passive:false});
+  }else{
+   let id=null;
+   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
+    active.set('m:'+side,side);recalc()});
+   const stop=e=>{if(e.pointerId!==id)return;id=null;active.delete('m:'+side);recalc()};
+   addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+   addEventListener('lostpointercapture',stop);
+  }
+ };
+ bind(driveEl,'drive');bind(leftEl,'left');bind(rightEl,'right');bind(fireEl,'fire');
+ if(window.TouchEvent){
   const end=e=>{for(const t of e.changedTouches)active.delete(t.identifier);recalc()};
   document.addEventListener('touchend',end,{capture:true,passive:false});
   document.addEventListener('touchcancel',end,{capture:true,passive:false});
- }else{
-  // Мышь / браузеры без TouchEvent — кликабельные стики на экране
-  const bind=(el,side)=>{
-   let id=null,sx=0,sy=0;
-   el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;
-    sx=e.clientX;sy=e.clientY;active.set('m:'+side,{side,sx,sy,dx:0,dy:0});recalc()});
-   addEventListener('pointermove',e=>{const a=active.get('m:'+side);if(!a||e.pointerId!==id)return;
-    const r=radius();a.dx=clamp(e.clientX-sx,-r,r);a.dy=clamp(e.clientY-sy,-r,r);recalc()});
-   const stop=e=>{if(e.pointerId!==id)return;id=null;active.delete('m:'+side);recalc()};
-   addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
-  };
-  bind(driveEl,'drive');bind(steerEl,'steer');
-  fireEl.addEventListener('pointerdown',e=>{e.preventDefault();active.set('m:fire',{side:'fire',sx:0,sy:0,dx:0,dy:0});recalc()});
-  addEventListener('pointerup',()=>{if(active.delete('m:fire'))recalc()});
-  addEventListener('pointercancel',()=>{if(active.delete('m:fire'))recalc()});
+  document.addEventListener('touchmove',e=>{if(active.size)e.preventDefault()},{capture:true,passive:false});
  }
  document.getElementById('restart').onclick=()=>reset();
  touch.addEventListener('contextmenu',e=>e.preventDefault());
